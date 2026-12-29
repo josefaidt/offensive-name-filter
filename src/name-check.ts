@@ -65,22 +65,35 @@ export function createNameCheck(options: NameCheckOptions): NameCheck {
   const known = new Set(alwaysAllow.map((name) => name.toLowerCase()))
 
   return async (name) => {
-    if (isAllowed?.(name) === false) return { allowed: false, by: "list" }
-    if (known.has(name.trim().toLowerCase())) return { allowed: true, by: "list" }
+    if (isAllowed?.(name) === false) {
+      return { allowed: false, by: "list" }
+    }
+
+    if (known.has(name.trim().toLowerCase())) {
+      return { allowed: true, by: "list" }
+    }
+
     try {
       const response = await send(JEV_ENDPOINT, {
         method: "POST",
-        headers: { authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "content-type": "application/json",
+        },
         body: JSON.stringify(jevRequest(name)),
         signal: AbortSignal.timeout(timeoutMs),
       })
+
       if (!response.ok) {
         return { allowed: true, by: "unchecked", reason: `Jev answered ${response.status}` }
       }
+
       const offensive = offensiveIn(await response.json())
+
       if (offensive === null) {
         return { allowed: true, by: "unchecked", reason: "Jev's answer held no score" }
       }
+
       return { allowed: offensive < threshold, by: "jev", offensive }
     } catch (error) {
       return { allowed: true, by: "unchecked", reason: String(error) }
