@@ -1,0 +1,11 @@
+# player-name-filter
+
+## 0.1.0
+
+### Minor Changes
+
+- [#1](https://github.com/josefaidt/player-name-filter/pull/1) [`92851ee`](https://github.com/josefaidt/player-name-filter/commit/92851eef5c34edb48fe7e7eafed0a4f5ad268b6c) Thanks [@josefaidt](https://github.com/josefaidt)! - Check a player's name with Jev, after an optional word list of your own.
+
+- [#4](https://github.com/josefaidt/player-name-filter/pull/4) [`7b66070`](https://github.com/josefaidt/player-name-filter/commit/7b66070149e8bacbe5783783c5f9538ee0df8c21) Thanks [@josefaidt](https://github.com/josefaidt)! - Read the TypeSafe key from `TYPESAFE_API_KEY` when `apiKey` is left out.
+
+- [#5](https://github.com/josefaidt/player-name-filter/pull/5) [`8e84f13`](https://github.com/josefaidt/player-name-filter/commit/8e84f13ec7f25c507cf49f4ab77a9493c81b0d2b) Thanks [@josefaidt](https://github.com/josefaidt)! - Say how bad a name is, `mild` or `severe`, and let `refuse` choose which to refuse.
