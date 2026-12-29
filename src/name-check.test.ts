@@ -1,5 +1,5 @@
 import type { Fetch } from "./name-check"
-import { describe, expect, it } from "vitest"
+import { afterEach, describe, expect, it, vi } from "vitest"
 import { createNameCheck } from "./name-check"
 
 // stands in for Jev, which needs a key, and keeps what it was asked
@@ -21,6 +21,11 @@ const untilAborted: Fetch = (_url, init) =>
     init.signal?.addEventListener("abort", () => reject(new Error("gave up")))
   })
 
+afterEach(() => {
+  vi.unstubAllEnvs()
+  vi.unstubAllGlobals()
+})
+
 describe("createNameCheck", () => {
   it("refuses a name the app's word list refuses without asking Jev", async () => {
     const { asked, fetch } = scoring(0)
@@ -40,6 +45,28 @@ describe("createNameCheck", () => {
     expect(asked[0]?.url).toBe("https://api.typesafe.ai/v1/systemone")
     expect(new Headers(asked[0]?.init.headers).get("authorization")).toBe("Bearer k")
     expect(JSON.parse(String(asked[0]?.init.body))).toMatchObject({ state: { displayName: "Ada" } })
+  })
+
+  it("takes the key from TYPESAFE_API_KEY, unless it's passed one", async () => {
+    vi.stubEnv("TYPESAFE_API_KEY", "from-env")
+    const { asked, fetch } = scoring(0.1)
+    await createNameCheck({ fetch })("Ada")
+    await createNameCheck({ apiKey: "passed", fetch })("Ada")
+    expect(asked.map(({ init }) => new Headers(init.headers).get("authorization"))).toEqual([
+      "Bearer from-env",
+      "Bearer passed",
+    ])
+  })
+
+  it.each([undefined, ""])("throws when the key is %j and the environment has none", (apiKey) => {
+    vi.stubEnv("TYPESAFE_API_KEY", undefined)
+    expect(() => createNameCheck({ apiKey })).toThrow("Set TYPESAFE_API_KEY")
+  })
+
+  it("takes a passed key where there's no process, and asks for one otherwise", () => {
+    vi.stubGlobal("process", undefined)
+    expect(() => createNameCheck()).toThrow("Set TYPESAFE_API_KEY")
+    expect(createNameCheck({ apiKey: "k" })).toBeTypeOf("function")
   })
 
   it("refuses a name at the threshold and allows one under it", async () => {

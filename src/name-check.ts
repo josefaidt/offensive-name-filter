@@ -10,9 +10,10 @@ export type Fetch = (url: string, init: RequestInit) => Promise<Response>
  */
 export interface NameCheckOptions {
   /**
-   * A TypeSafe API key. Keep it on a server, since anyone who can read it can spend from it.
+   * A TypeSafe API key. The `TYPESAFE_API_KEY` environment variable by default. Keep it on a server,
+   * since anyone who can read it can spend from it.
    */
-  readonly apiKey: string
+  readonly apiKey?: string | undefined
   /**
    * How likely to offend a name must be, from 0 to 1, before it's refused. 0.7 by default.
    */
@@ -55,11 +56,25 @@ export type NameVerdict =
  */
 export type NameCheck = (name: string) => Promise<NameVerdict>
 
+const API_KEY_VARIABLE = "TYPESAFE_API_KEY" as const
+
+// a Worker without Node.js compatibility may have no `process`
+function keyFromEnvironment(): string | undefined {
+  return typeof process === "undefined" ? undefined : process.env[API_KEY_VARIABLE]
+}
+
 /**
- * Makes a check that asks Jev about each name your own word list allows.
+ * Makes a check that asks Jev about each name your own word list allows. It throws when there's no
+ * API key, in `apiKey` or in the environment.
  */
-export function createNameCheck(options: NameCheckOptions): NameCheck {
-  const { apiKey, threshold = 0.7, timeoutMs = 1000, isAllowed, alwaysAllow = [] } = options
+export function createNameCheck(options: NameCheckOptions = {}): NameCheck {
+  const { threshold = 0.7, timeoutMs = 1000, isAllowed, alwaysAllow = [] } = options
+  const apiKey = options.apiKey ?? keyFromEnvironment()
+
+  if (!apiKey) {
+    throw new Error(`Set ${API_KEY_VARIABLE}, or pass apiKey to createNameCheck.`)
+  }
+
   // Cloudflare Workers reject a `fetch` called as a method of another object
   const send: Fetch = options.fetch ?? ((url, init) => fetch(url, init))
   const known = new Set(alwaysAllow.map((name) => name.toLowerCase()))
