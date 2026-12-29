@@ -55,5 +55,5 @@
     "format": "esm",
     "platform": "neutral"
   },
-  "packageManager": "bun@1.4.3"
+  "packageManager": "bun@1.5.0"
 }
