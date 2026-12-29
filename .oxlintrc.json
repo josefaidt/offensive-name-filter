@@ -1,0 +1,6 @@
+{
+  "plugins": ["typescript", "unicorn", "oxc", "import", "promise", "vitest"],
+  "categories": { "correctness": "error", "suspicious": "error", "perf": "error" },
+  "rules": { "no-await-in-loop": "off", "typescript/no-explicit-any": "error" },
+  "ignorePatterns": ["dist/**"]
+}
