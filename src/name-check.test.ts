@@ -12,8 +12,15 @@ function jev(answer: () => Response | Promise<Response>) {
   return { asked, fetch }
 }
 
-const scoring = (noul: unknown) =>
-  jev(() => Response.json({ answers: { offensive: { type: "noul", noul } } }))
+const scoring = (offensive: unknown, severe: unknown = 0) =>
+  jev(() =>
+    Response.json({
+      answers: {
+        offensive: { type: "noul", noul: offensive },
+        severe: { type: "noul", noul: severe },
+      },
+    }),
+  )
 
 // answers only when the check gives up
 const untilAborted: Fetch = (_url, init) =>
@@ -33,6 +40,7 @@ describe("createNameCheck", () => {
       await createNameCheck({ apiKey: "k", isAllowed: (name) => name !== "Darn", fetch })("Darn"),
     ).toEqual({
       allowed: false,
+      level: "severe",
       by: "list",
     })
     expect(asked).toEqual([])
@@ -69,23 +77,42 @@ describe("createNameCheck", () => {
     expect(createNameCheck({ apiKey: "k" })).toBeTypeOf("function")
   })
 
-  it("refuses a name at the threshold and allows one under it", async () => {
-    const at = createNameCheck({ apiKey: "k", fetch: scoring(0.7).fetch })
-    const under = createNameCheck({ apiKey: "k", fetch: scoring(0.69).fetch })
-    expect(await at("Seymour Butts")).toEqual({ allowed: false, by: "jev", offensive: 0.7 })
-    expect(await under("Ada")).toEqual({ allowed: true, by: "jev", offensive: 0.69 })
+  it.each([
+    { offensive: 0.69, severe: 0.49, level: "none" },
+    { offensive: 0.7, severe: 0.49, level: "mild" },
+    { offensive: 0.7, severe: 0.5, level: "severe" },
+    { offensive: 0.2, severe: 0.5, level: "severe" },
+  ])("calls $offensive offensive and $severe severe $level", async ({ level, ...scores }) => {
+    const { fetch } = scoring(scores.offensive, scores.severe)
+    expect(await createNameCheck({ apiKey: "k", fetch })("Seymour Butts")).toEqual({
+      allowed: level === "none",
+      level,
+      by: "jev",
+      scores,
+    })
   })
 
-  it("takes a threshold of its own", async () => {
-    const check = createNameCheck({ apiKey: "k", threshold: 0.4, fetch: scoring(0.5).fetch })
-    expect((await check("Ada")).allowed).toBe(false)
+  it("allows a mild name and refuses a severe one when told to refuse only severe ones", async () => {
+    const options = { apiKey: "k", refuse: "severe" } as const
+    const mild = await createNameCheck({ ...options, fetch: scoring(0.9, 0.1).fetch })("Ada")
+    const severe = await createNameCheck({ ...options, fetch: scoring(0.9, 0.9).fetch })("Ada")
+    expect(mild).toMatchObject({ allowed: true, level: "mild" })
+    expect(severe).toMatchObject({ allowed: false, level: "severe" })
+  })
+
+  it("takes cutoffs of its own", async () => {
+    const options = { apiKey: "k", mildAt: 0.4, severeAt: 0.9 }
+    const mild = await createNameCheck({ ...options, fetch: scoring(0.4, 0.8).fetch })("Ada")
+    const severe = await createNameCheck({ ...options, fetch: scoring(0.4, 0.9).fetch })("Ada")
+    expect(mild.level).toBe("mild")
+    expect(severe.level).toBe("severe")
   })
 
   it("allows an always-allowed name in any case without asking Jev", async () => {
     const { asked, fetch } = scoring(1)
     const check = createNameCheck({ apiKey: "k", alwaysAllow: ["Randy"], fetch })
     for (const name of ["Randy", "randy", " RANDY "]) {
-      expect(await check(name)).toEqual({ allowed: true, by: "list" })
+      expect(await check(name)).toEqual({ allowed: true, level: "none", by: "list" })
     }
     expect(asked).toEqual([])
   })
@@ -109,6 +136,7 @@ describe("createNameCheck", () => {
     const { fetch } = jev(() => new Response("slow down", { status: 429 }))
     expect(await createNameCheck({ apiKey: "k", fetch })("Ada")).toEqual({
       allowed: true,
+      level: null,
       by: "unchecked",
       reason: "Jev answered 429",
     })
@@ -126,6 +154,11 @@ describe("createNameCheck", () => {
   it.each([undefined, "0.9", 7, null])("does not trust %s as a score", async (noul) => {
     const check = createNameCheck({ apiKey: "k", fetch: scoring(noul).fetch })
     expect((await check("Ada")).by).toBe("unchecked")
+  })
+
+  it("does not trust an answer that's missing a score", async () => {
+    const { fetch } = jev(() => Response.json({ answers: { offensive: { noul: 0.1 } } }))
+    expect((await createNameCheck({ apiKey: "k", fetch })("Ada")).by).toBe("unchecked")
   })
 
   it("does not trust an answer that isn't JSON", async () => {
