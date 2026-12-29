@@ -1,0 +1,58 @@
+name: CI
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+# A new push cancels the run for the commit it replaces. A draft's runs keep a group of their own,
+# so its skipped run never cancels the real one.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}${{ github.event.pull_request.draft && '-draft' || '' }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+  pull-requests: read
+jobs:
+  # A skipped job counts as passed, so a draft's job must not be named CI, or a required check would
+  # pass untested. release.yml reports a check named CI for its release commit.
+  ci:
+    name: ${{ github.event.pull_request.draft && 'CI (draft)' || 'CI' }}
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # the changeset check compares the branch with main
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun ci
+      # The title becomes the squash merge's commit message. It's read when the step runs, so a rerun
+      # after fixing a title checks the new one.
+      - name: Pull request title check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title | bun x commitlint
+      # each check runs even after an earlier one fails, so a push reports every failure at once
+      - name: Format check
+        if: ${{ !cancelled() }}
+        run: bun run fmt:check
+      - name: Changeset check
+        if: ${{ !cancelled() }}
+        run: bun run check-changesets
+      - name: Lint
+        if: ${{ !cancelled() }}
+        run: bun run lint --format github
+      - name: Typecheck
+        if: ${{ !cancelled() }}
+        run: bun run typecheck
+      - name: Unit tests
+        if: ${{ !cancelled() }}
+        run: bun run test --reporter=default --reporter=github-actions
+      - name: Build
+        if: ${{ !cancelled() }}
+        run: bun run build
+      - name: Published package check
+        if: ${{ success() }}
+        run: bun run check-package

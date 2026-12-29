@@ -1,0 +1,139 @@
+name: Release
+# Releases main when started from the Actions tab or with `gh workflow run release.yml`. It works out
+# the version from the changesets waiting in .changeset, commits the version and the changelog to
+# main, tags that commit, publishes a GitHub release, and publishes the package to npm.
+on:
+  workflow_dispatch:
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  # Versioning, testing, and building run dependencies' code, so this job's token only reads. It
+  # hands its result on as a patch, notes, and a tarball, and the jobs that can write install nothing.
+  pack:
+    name: Version and pack
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # changelog-github reads the commit that added each changeset from the history
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: .bun-version
+      - run: bun ci
+      - name: Version the waiting changesets
+        id: version
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          before="$(jq -r .version package.json)"
+          bun run version-package
+          version="$(jq -r .version package.json)"
+          if [ "${version}" = "${before}" ]; then
+            echo "::error title=Nothing to release::No changeset waiting in .changeset bumps the version."
+            exit 1
+          fi
+          if ! [[ "${version}" =~ ^0\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error title=Not a 0.x version::The changesets waiting would release ${version}. A changeset that bumps major would release 1.0.0, so make it minor."
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      - name: Check, build, and pack
+        run: |
+          mkdir -p "${RUNNER_TEMP}/release"
+          bun run check
+          bun pm pack --destination "${RUNNER_TEMP}/release"
+      - name: Write the patch and the notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          awk -v heading="## ${VERSION}" '$0 == heading { found = 1; next } /^## / { found = 0 } found' CHANGELOG.md > "${RUNNER_TEMP}/release/notes.md"
+          git add --all
+          git diff --cached --no-renames --binary HEAD > "${RUNNER_TEMP}/release/release.patch"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+          if-no-files-found: error
+          retention-days: 30
+  push:
+    name: Push the release commit
+    needs: [pack]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: write
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      # A rule on main can require the `CI` check, and a push made with GITHUB_TOKEN starts no
+      # workflow, so this reports the checks above under that name. GitHub reports a check only on a
+      # commit it holds, so the commit goes to a branch first. The push to main and the tag is
+      # atomic, so when main has moved, neither lands.
+      - name: Commit, tag, and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.pack.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git apply --index "${RUNNER_TEMP}/release/release.patch"
+          git commit --quiet --message "chore: release ${TAG}"
+          git tag --annotate "${TAG}" --message "Release ${TAG}"
+          trap 'git push --quiet origin --delete "refs/heads/release/${TAG}"' EXIT
+          git push --force origin "HEAD:refs/heads/release/${TAG}"
+          gh api "repos/${GITHUB_REPOSITORY}/check-runs" --silent \
+            --field name=CI --field head_sha="$(git rev-parse HEAD)" --field status=completed --field conclusion=success \
+            --field 'output[title]=Release commit' \
+            --field 'output[summary]=The release workflow ran every check on this commit before it pushed it.'
+          git push --atomic origin HEAD:main "refs/tags/${TAG}"
+      - name: Publish the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.pack.outputs.version }}
+        run: gh release create "${TAG}" --title "${TAG}" --notes-file "${RUNNER_TEMP}/release/notes.md" --verify-tag
+  npm:
+    name: Publish to npm
+    needs: [pack, push]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # npm trusts this repository's release.yml in the npm environment, so a publish signs in with the
+    # OIDC token id-token grants, and no npm token exists to leak. npm accepts a trusted publisher
+    # only for a package that already exists.
+    environment: npm
+    permissions:
+      id-token: write
+    steps:
+      # Trusted publishing needs npm 11.5.1 or later, and Node 24 ships it. Setting registry-url would
+      # add a token line that no token fills, so npm uses its own registry by default.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: ${{ runner.temp }}/release
+      # npm signs provenance only for a public repository, and fails a publish that asks for it from
+      # a private one
+      - name: Publish the package
+        env:
+          NPM_CONFIG_PROVENANCE: ${{ github.event.repository.visibility == 'public' }}
+          VERSION: ${{ needs.pack.outputs.version }}
+        run: npm publish "${RUNNER_TEMP}/release/player-name-filter-${VERSION}.tgz" --access public

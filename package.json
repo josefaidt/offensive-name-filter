@@ -1,0 +1,59 @@
+{
+  "name": "player-name-filter",
+  "version": "0.0.0",
+  "description": "Keeps offensive display names out of a game, by asking Jev how likely a name is to offend.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/josefaidt/player-name-filter.git"
+  },
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/player-name-filter.d.ts",
+      "default": "./dist/player-name-filter.js"
+    }
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsdown",
+    "check": "bun run fmt:check && bun run lint && bun run typecheck && bun run test && bun run build && bun run check-package",
+    "check-changesets": "changeset status --since=origin/main",
+    "check-package": "publint run --strict && attw --pack . --profile esm-only",
+    "fmt": "oxfmt",
+    "fmt:check": "oxfmt --check",
+    "lint": "oxlint --deny-warnings",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "version-package": "changeset version && bun install --lockfile-only && oxfmt"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "^0.18.6",
+    "@changesets/changelog-github": "^1.0.1",
+    "@changesets/cli": "^3.1.0",
+    "@commitlint/cli": "^21.2.3",
+    "@commitlint/config-conventional": "^21.2.3",
+    "@types/node": "^26.6.12",
+    "oxfmt": "0.76.0",
+    "oxlint": "1.92.0",
+    "publint": "^0.3.25",
+    "tsdown": "^0.23.13",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "tsdown": {
+    "dts": true,
+    "entry": [
+      "src/player-name-filter.ts"
+    ],
+    "format": "esm",
+    "platform": "neutral"
+  },
+  "packageManager": "bun@1.4.3"
+}
