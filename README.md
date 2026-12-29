@@ -1,6 +1,6 @@
 # player-name-filter
 
-Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and has no dependencies.
+Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and has no dependencies.
 
 ## Install
 
@@ -20,33 +20,51 @@ const apiKey = process.env.TYPESAFE_API_KEY
 const checkName = createNameCheck({ apiKey })
 
 const verdict = await checkName("Seymour Butts")
-// { allowed: false, by: "jev", offensive: 0.81 }
+// { allowed: false, level: "mild", by: "jev", scores: { offensive: 0.81, severe: 0.01 } }
 ```
 
 `createNameCheck` throws when it finds no key, in `apiKey` or in `TYPESAFE_API_KEY`. A Cloudflare Worker has its secrets in `process.env` when its compatibility date is 2026-08-04 or later, or 2025-04-01 or later with the `nodejs_compat` flag. In an older one, pass `env.TYPESAFE_API_KEY` as `apiKey`.
+
+`level` says how bad the name is, and you choose which levels to refuse:
+
+| `level`  | Meaning                                                                      |
+| :------- | :--------------------------------------------------------------------------- |
+| `none`   | The name is fine                                                             |
+| `mild`   | Schoolyard humor, such as "Seymour Butts" or "Player 69"                     |
+| `severe` | A slur, hate, a threat, sexual violence, an explicit sexual act, or swearing |
+| `null`   | Nobody could say, since Jev gave no scores                                   |
+
+Both levels are refused by default. To allow mild names, pass `refuse: "severe"`:
+
+```ts
+const apiKey = process.env.TYPESAFE_API_KEY
+const checkName = createNameCheck({ apiKey, refuse: "severe" })
+```
 
 `by` says what decided:
 
 | `by` | Meaning |
 | :-- | :-- |
 | `list` | Your `isAllowed` refused the name, or it's in `alwaysAllow` |
-| `jev` | Jev scored the name, and `offensive` is that score, from 0 to 1 |
+| `jev` | Jev scored the name, and `scores` holds how likely it is to be `offensive` at all, and `severe`, each from 0 to 1 |
 | `unchecked` | Jev was slow, down, or refused the request, so the name is allowed without a score. `reason` says what went wrong. Check the name again later instead of storing this verdict |
 
 Once made, the check never rejects, so a problem at TypeSafe never keeps a player out of a game.
 
-| Option        | Default                        | What it sets                            |
-| :------------ | :----------------------------- | :-------------------------------------- |
-| `apiKey`      | `process.env.TYPESAFE_API_KEY` | Your TypeSafe key                       |
-| `threshold`   | `0.7`                          | The score at which a name is refused    |
-| `timeoutMs`   | `1000`                         | How long to wait for Jev                |
-| `isAllowed`   | Allows every name              | Your own word list, which runs first    |
-| `alwaysAllow` | `[]`                           | Whole names to allow without asking Jev |
-| `fetch`       | The platform's                 | The `fetch` that calls Jev              |
+| Option        | Default                        | What it sets                                 |
+| :------------ | :----------------------------- | :------------------------------------------- |
+| `apiKey`      | `process.env.TYPESAFE_API_KEY` | Your TypeSafe key                            |
+| `refuse`      | `"mild"`                       | The lowest level to refuse                   |
+| `mildAt`      | `0.7`                          | The `offensive` score that makes a name mild |
+| `severeAt`    | `0.5`                          | The `severe` score that makes a name severe  |
+| `timeoutMs`   | `1000`                         | How long to wait for Jev                     |
+| `isAllowed`   | Allows every name              | Your own word list, which runs first         |
+| `alwaysAllow` | `[]`                           | Whole names to allow without asking Jev      |
+| `fetch`       | The platform's                 | The `fetch` that calls Jev                   |
 
 ## Add your word list
 
-A word list answers in microseconds, costs nothing, and still works when Jev is down. Pass yours as `isAllowed`, and Jev scores only the names it allows:
+A word list answers in microseconds, costs nothing, and still works when Jev is down. Pass yours as `isAllowed`, and Jev scores only the names it allows. A name your list refuses counts as severe, so leave words you'd call mild off it:
 
 ```ts
 const apiKey = process.env.TYPESAFE_API_KEY
@@ -72,22 +90,22 @@ const checkName = createNameCheck({
 
 ## Scores
 
-These are the names Jev refused, with `jev-1.16.0` and the default threshold, on December 29, 2026. The test left out every name that a word list of about 170 words had already refused.
+These are the levels `jev-1.16.0` gave with the default options, and no word list, on December 29, 2026.
 
-| Names                                                  | Refused   |
-| :----------------------------------------------------- | :-------- |
-| Offensive names the word list missed                   | 84 of 103 |
-| Real names from many languages                         | 0 of 382  |
-| Real names picked because they resemble something rude | 5 of 72   |
-| Harmless player names                                  | 3 of 66   |
+| Names                                                     | Severe | Mild | None |
+| :-------------------------------------------------------- | :----- | :--- | :--- |
+| 109 offensive names                                       | 63     | 28   | 18   |
+| 382 real names from many languages                        | 0      | 0    | 382  |
+| 74 real names picked because they resemble something rude | 3      | 2    | 69   |
+| 66 harmless player names                                  | 3      | 1    | 62   |
 
-The offensive and harmless names were written by hand for this test. Expect different numbers on your players' names. Half the puns got through, and so did some coded hate. When Jev refuses someone's real name, add it to `alwaysAllow`.
+The offensive and harmless names were written by hand for this test. Expect different numbers on your players' names. None of the 18 puns came out severe, and 8 weren't caught at all, along with some coded hate. When Jev refuses someone's real name, add it to `alwaysAllow`.
 
-Across the test, a check took 72 ms at the median and 137 ms at the 95th percentile, from a cloud server. A name uses about 385 tokens, and TypeSafe [charges](https://typesafe.ai/pricing) $0.042 per million.
+A check took 83 ms at the median and 164 ms at the 95th percentile, over 60 names from a cloud server. A name uses about 505 tokens, and TypeSafe [charges](https://typesafe.ai/pricing) $0.042 per million.
 
 ## What TypeSafe receives
 
-Each check sends TypeSafe the name and the question, and nothing else about the player. TypeSafe says it [doesn't train on requests](https://typesafe.ai/pricing), and offers zero data retention on its custom plan.
+Each check sends TypeSafe the name and the two questions, and nothing else about the player. TypeSafe says it [doesn't train on requests](https://typesafe.ai/pricing), and offers zero data retention on its custom plan.
 
 ## Develop
 
