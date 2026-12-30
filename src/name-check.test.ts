@@ -1,34 +1,43 @@
-import type { Fetch } from "./name-check"
+import type { Fetch } from "./jev"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { createNameCheck } from "./name-check"
 
 // stands in for Jev, which needs a key, and keeps what it was asked
-function jev(answer: () => Response | Promise<Response>) {
+function jev(respond: () => Response | Promise<Response>) {
   const asked: { url: string; init: RequestInit }[] = []
   const fetch: Fetch = async (url, init) => {
     asked.push({ url, init })
-    return answer()
+    return respond()
   }
   return { asked, fetch }
 }
 
-const scoring = (offensive: unknown, severe: unknown = 0) =>
-  jev(() =>
-    Response.json({
-      answers: {
-        offensive: { type: "noul", noul: offensive },
-        severe: { type: "noul", noul: severe },
-      },
-    }),
-  )
-
-// answers only when the check gives up
-const untilAborted: Fetch = (_url, init) =>
-  new Promise((_resolve, reject) => {
-    init.signal?.addEventListener("abort", () => reject(new Error("gave up")))
+const answer = (offensive: unknown, severe: unknown = 0) =>
+  Response.json({
+    answers: {
+      offensive: { type: "noul", noul: offensive },
+      severe: { type: "noul", noul: severe },
+    },
   })
 
+const scoring = (offensive: unknown, severe: unknown = 0) => jev(() => answer(offensive, severe))
+
+// fails with each of `failures` in turn, then scores the name as fine
+const failing = (...failures: (() => Response | Promise<Response>)[]) =>
+  jev(() => failures.shift()?.() ?? answer(0.1))
+
+const answering = (status: number) => () => new Response("no", { status })
+
+// runs a check through the waits between its tries, on a clock that never really waits
+async function skippingWaits<T>(check: () => Promise<T>): Promise<T> {
+  vi.useFakeTimers()
+  const verdict = check()
+  await vi.runAllTimersAsync()
+  return verdict
+}
+
 afterEach(() => {
+  vi.useRealTimers()
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
@@ -132,23 +141,43 @@ describe("createNameCheck", () => {
     expect((await check("Randy Rascal")).allowed).toBe(false)
   })
 
-  it("allows the name unscored when Jev refuses the request", async () => {
-    const { fetch } = jev(() => new Response("slow down", { status: 429 }))
-    expect(await createNameCheck({ apiKey: "k", fetch })("Ada")).toEqual({
+  it.each([
+    ["is rate limited", answering(429)],
+    ["is down", answering(503)],
+    ["can't be reached", () => Promise.reject(new Error("no network"))],
+  ])("asks again when Jev %s", async (_failure, fail) => {
+    const { asked, fetch } = failing(fail, fail)
+    const verdict = await skippingWaits(() => createNameCheck({ apiKey: "k", fetch })("Ada"))
+    expect(verdict).toMatchObject({ level: "none", by: "jev" })
+    expect(asked).toHaveLength(3)
+  })
+
+  it("allows the name unscored after three failures", async () => {
+    const { asked, fetch } = jev(() => Promise.reject(new Error("no network")))
+    const verdict = await skippingWaits(() => createNameCheck({ apiKey: "k", fetch })("Ada"))
+    expect(verdict).toEqual({
       allowed: true,
       level: null,
       by: "unchecked",
-      reason: "Jev answered 429",
-    })
-  })
-
-  it("allows the name unscored when Jev can't be reached", async () => {
-    const { fetch } = jev(() => Promise.reject(new Error("no network")))
-    expect(await createNameCheck({ apiKey: "k", fetch })("Ada")).toMatchObject({
-      allowed: true,
-      by: "unchecked",
       reason: "Error: no network",
     })
+    expect(asked).toHaveLength(3)
+  })
+
+  it.each([400, 401, 402])("doesn't ask again when Jev answers %i", async (status) => {
+    const { asked, fetch } = failing(answering(status))
+    const verdict = await skippingWaits(() => createNameCheck({ apiKey: "k", fetch })("Ada"))
+    expect(verdict).toMatchObject({ by: "unchecked", reason: `Jev answered ${status}` })
+    expect(asked).toHaveLength(1)
+  })
+
+  it("counts the waits between tries toward the timeout", async () => {
+    const { asked, fetch } = jev(answering(503))
+    const verdict = await skippingWaits(() =>
+      createNameCheck({ apiKey: "k", timeoutMs: 50, fetch })("Ada"),
+    )
+    expect(verdict).toMatchObject({ by: "unchecked", reason: "Jev took longer than 50 ms" })
+    expect(asked).toHaveLength(1)
   })
 
   it.each([undefined, "0.9", 7, null])("does not trust %s as a score", async (noul) => {
@@ -166,8 +195,10 @@ describe("createNameCheck", () => {
     expect((await createNameCheck({ apiKey: "k", fetch })("Ada")).by).toBe("unchecked")
   })
 
-  it("stops waiting for Jev after the timeout", async () => {
-    const verdict = await createNameCheck({ apiKey: "k", timeoutMs: 1, fetch: untilAborted })("Ada")
-    expect(verdict).toMatchObject({ allowed: true, by: "unchecked", reason: "Error: gave up" })
+  it("stops waiting for Jev after the timeout, and cancels the request", async () => {
+    const { asked, fetch } = jev(() => new Promise(() => {}))
+    const verdict = await skippingWaits(() => createNameCheck({ apiKey: "k", fetch })("Ada"))
+    expect(verdict).toMatchObject({ allowed: true, reason: "Jev took longer than 1000 ms" })
+    expect(asked[0]?.init.signal?.aborted).toBe(true)
   })
 })

@@ -1,6 +1,6 @@
 # player-name-filter
 
-Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and has no dependencies.
+Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and its one dependency is [Effect](https://effect.website), which retries a failed call.
 
 ## Install
 
@@ -49,7 +49,7 @@ const checkName = createNameCheck({ apiKey, refuse: "severe" })
 | `jev` | Jev scored the name, and `scores` holds how likely it is to be `offensive` at all, and `severe`, each from 0 to 1 |
 | `unchecked` | Jev was slow, down, or refused the request, so the name is allowed without a score. `reason` says what went wrong. Check the name again later instead of storing this verdict |
 
-Once made, the check never rejects, so a problem at TypeSafe never keeps a player out of a game.
+When Jev can't be reached, is rate limited, or answers with a server error, the check asks again up to twice, a moment later, as long as `timeoutMs` allows. Once made, the check never rejects, so a problem at TypeSafe never keeps a player out of a game.
 
 | Option        | Default                        | What it sets                                 |
 | :------------ | :----------------------------- | :------------------------------------------- |
@@ -57,7 +57,7 @@ Once made, the check never rejects, so a problem at TypeSafe never keeps a playe
 | `refuse`      | `"mild"`                       | The lowest level to refuse                   |
 | `mildAt`      | `0.7`                          | The `offensive` score that makes a name mild |
 | `severeAt`    | `0.5`                          | The `severe` score that makes a name severe  |
-| `timeoutMs`   | `1000`                         | How long to wait for Jev                     |
+| `timeoutMs`   | `1000`                         | How long to wait for Jev, retries included   |
 | `isAllowed`   | Allows every name              | Your own word list, which runs first         |
 | `alwaysAllow` | `[]`                           | Whole names to allow without asking Jev      |
 | `fetch`       | The platform's                 | The `fetch` that calls Jev                   |

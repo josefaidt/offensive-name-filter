@@ -1,3 +1,12 @@
+import * as Data from "effect/Data"
+import * as Effect from "effect/Effect"
+import * as Schedule from "effect/Schedule"
+
+/**
+ * The part of the platform's `fetch` that the check calls.
+ */
+export type Fetch = (url: string, init: RequestInit) => Promise<Response>
+
 /**
  * How Jev scored a name, each from 0 to 1.
  */
@@ -12,7 +21,7 @@ export interface NameScores {
   readonly severe: number
 }
 
-export const JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone" as const
+const JEV_ENDPOINT = "https://api.typesafe.ai/v1/systemone" as const
 
 // pinned, since the scores in the README are this version's
 const JEV_MODEL = "jev-1.16.0" as const
@@ -39,7 +48,7 @@ const SEVERE = {
   },
 } as const
 
-export function jevRequest(name: string) {
+function jevRequest(name: string) {
   return {
     model: JEV_MODEL,
     state: { displayName: name },
@@ -57,9 +66,103 @@ function scoreOf(answers: unknown, question: string): number | null {
 }
 
 // both scores in Jev's answer, or null when it's missing either
-export function scoresIn(body: unknown): NameScores | null {
+function scoresIn(body: unknown): NameScores | null {
   const answers = field(body, "answers")
   const offensive = scoreOf(answers, "offensive")
   const severe = scoreOf(answers, "severe")
   return offensive === null || severe === null ? null : { offensive, severe }
+}
+
+/**
+ * Why Jev gave no scores.
+ */
+export class JevError extends Data.TaggedError("JevError")<{
+  readonly reason: string
+  /**
+   * Whether the same request could work a moment later.
+   */
+  readonly transient: boolean
+}> {}
+
+const RETRIES = 2 as const
+
+// jittered, so checks that fail together don't all come back together
+const BACKOFF = Schedule.jittered(Schedule.exponential("100 millis"))
+
+function isTransientStatus(status: number): boolean {
+  return status === 408 || status === 429 || status >= 500
+}
+
+function unreachable(cause: unknown): JevError {
+  return new JevError({ reason: String(cause), transient: true })
+}
+
+const askOnce = Effect.fnUntraced(function* (name: string, apiKey: string, send: Fetch) {
+  const response = yield* Effect.tryPromise({
+    try: (signal) =>
+      send(JEV_ENDPOINT, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${apiKey}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(jevRequest(name)),
+        signal,
+      }),
+    catch: unreachable,
+  })
+
+  if (!response.ok) {
+    return yield* new JevError({
+      reason: `Jev answered ${response.status}`,
+      transient: isTransientStatus(response.status),
+    })
+  }
+
+  const text = yield* Effect.tryPromise({ try: () => response.text(), catch: unreachable })
+  const body = yield* Effect.try({
+    try: (): unknown => JSON.parse(text),
+    catch: () => new JevError({ reason: "Jev's answer wasn't JSON", transient: false }),
+  })
+  const scores = scoresIn(body)
+
+  if (scores === null) {
+    return yield* new JevError({ reason: "Jev's answer held no scores", transient: false })
+  }
+
+  return scores
+})
+
+/**
+ * What a call to Jev needs.
+ */
+export interface JevCall {
+  readonly name: string
+  readonly apiKey: string
+  readonly send: Fetch
+  /**
+   * How long to wait for scores, in milliseconds, retries included.
+   */
+  readonly timeoutMs: number
+}
+
+/**
+ * Asks Jev to score a name, and asks again when the failure looks like it will pass.
+ */
+export function askJev({
+  name,
+  apiKey,
+  send,
+  timeoutMs,
+}: JevCall): Effect.Effect<NameScores, JevError> {
+  return askOnce(name, apiKey, send).pipe(
+    Effect.retry({ schedule: BACKOFF, times: RETRIES, while: ({ transient }) => transient }),
+    Effect.timeoutOrElse({
+      duration: timeoutMs,
+      orElse: () =>
+        Effect.fail(
+          new JevError({ reason: `Jev took longer than ${timeoutMs} ms`, transient: true }),
+        ),
+    }),
+  )
 }
