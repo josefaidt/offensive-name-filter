@@ -88,6 +88,10 @@ const checkName = createNameCheck({
 })
 ```
 
+## Run it as a service
+
+[`examples/name-check-service`](examples/name-check-service) is a Cloudflare Worker that checks names for your other Workers, over RPC. It saves each answer from Jev in Workers KV, so a repeated name costs next to nothing, and limits how many new names each player can ask about. It's a starting point to copy, and isn't in the npm package.
+
 ## Scores
 
 These are the levels `jev-1.16.0` gave with the default options, and no word list, on December 29, 2026.
