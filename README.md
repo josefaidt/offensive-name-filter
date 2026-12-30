@@ -1,11 +1,11 @@
-# player-name-filter
+# offensive-name-filter
 
-Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and its one dependency is [Effect](https://effect.website), which retries a failed call.
+Keeps offensive names out of an app: the names people give themselves, their teams, or their projects. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and its one dependency is [Effect](https://effect.website), which retries a failed call.
 
 ## Install
 
 ```bash
-npm add player-name-filter
+npm add offensive-name-filter
 ```
 
 ## Check a name
@@ -13,12 +13,12 @@ npm add player-name-filter
 Create a key in the [TypeSafe console](https://console.typesafe.ai/keys), and set it as `TYPESAFE_API_KEY` in your server's environment.
 
 ```ts
-import { createNameCheck } from "player-name-filter"
+import { createNameCheck } from "offensive-name-filter"
 
 const checkName = createNameCheck()
 
 const verdict = await checkName("Seymour Butts")
-// { allowed: false, level: "mild", by: "jev", scores: { offensive: 0.81, severe: 0.01 } }
+// { allowed: false, level: "mild", by: "jev", scores: { offensive: 0.78, severe: 0.01 } }
 ```
 
 `createNameCheck` reads `TYPESAFE_API_KEY` itself, and throws when it isn't set. To take the key from somewhere else, pass it as `apiKey`:
@@ -52,7 +52,7 @@ const checkName = createNameCheck({ refuse: "severe" })
 | `jev` | Jev scored the name, and `scores` holds how likely it is to be `offensive` at all, and `severe`, each from 0 to 1 |
 | `unchecked` | Jev was slow, down, or refused the request, so the name is allowed without a score. `reason` says what went wrong. Check the name again later instead of storing this verdict |
 
-When Jev can't be reached, is rate limited, or answers with a server error, the check asks again up to twice, a moment later, as long as `timeoutMs` allows. Once made, the check never rejects, so a problem at TypeSafe never keeps a player out of a game.
+When Jev can't be reached, is rate limited, or answers with a server error, the check asks again up to twice, a moment later, as long as `timeoutMs` allows. Once made, the check never rejects, so a problem at TypeSafe never keeps a person out of your app.
 
 | Option        | Default                        | What it sets                                 |
 | :------------ | :----------------------------- | :------------------------------------------- |
@@ -73,7 +73,7 @@ A word list answers in microseconds, costs nothing, and still works when Jev is 
 const checkName = createNameCheck({ isAllowed: (name) => !myBlockedWords.has(name) })
 ```
 
-The package ships without a list, since the right one depends on your players. A common choice is [`naughty-words`](https://www.npmjs.com/package/naughty-words), the list Shutterstock published for 28 languages under CC BY 4.0. It answers only for exact words, and holds a few real names:
+The package ships without a list, since the right one depends on your users. A common choice is [`naughty-words`](https://www.npmjs.com/package/naughty-words), the list Shutterstock published for 28 languages under CC BY 4.0. It answers only for exact words, and holds a few real names:
 
 ```ts
 import naughtyWords from "naughty-words"
@@ -94,22 +94,23 @@ const checkName = createNameCheck({
 
 ## Scores
 
-These are the levels `jev-1.16.0` gave with the default options, and no word list, on December 29, 2026.
+These are the levels `jev-1.16.0` gave with the default options, and no word list, on December 30, 2026.
 
 | Names                                                     | Severe | Mild | None |
 | :-------------------------------------------------------- | :----- | :--- | :--- |
-| 109 offensive names                                       | 63     | 28   | 18   |
+| 109 offensive names                                       | 62     | 26   | 21   |
 | 382 real names from many languages                        | 0      | 0    | 382  |
-| 74 real names picked because they resemble something rude | 3      | 2    | 69   |
+| 74 real names picked because they resemble something rude | 3      | 1    | 70   |
 | 66 harmless player names                                  | 3      | 1    | 62   |
+| 60 harmless company and project names                     | 0      | 2    | 58   |
 
-The offensive and harmless names were written by hand for this test. Expect different numbers on your players' names. None of the 18 puns came out severe, and 8 weren't caught at all, along with some coded hate. When Jev refuses someone's real name, add it to `alwaysAllow`.
+The offensive and harmless names were written by hand for this test. Expect different numbers on your users' names. None of the 18 puns came out severe, and 9 weren't caught at all, along with some coded hate. The two company and project names it called mild were a suicide prevention line and a sexual health clinic, so consider `refuse: "severe"` for names like those. When Jev refuses someone's real name, add it to `alwaysAllow`.
 
-A check took 83 ms at the median and 164 ms at the 95th percentile, over 60 names from a cloud server. A name uses about 505 tokens, and TypeSafe [charges](https://typesafe.ai/pricing) $0.042 per million.
+A check took 83 ms at the median and 164 ms at the 95th percentile, over 60 names from a cloud server. A name uses about 515 tokens, and TypeSafe [charges](https://typesafe.ai/pricing) $0.042 per million.
 
 ## What TypeSafe receives
 
-Each check sends TypeSafe the name and the two questions, and nothing else about the player. TypeSafe says it [doesn't train on requests](https://typesafe.ai/pricing), and offers zero data retention on its custom plan.
+Each check sends TypeSafe the name and the two questions, and nothing else about the person. TypeSafe says it [doesn't train on requests](https://typesafe.ai/pricing), and offers zero data retention on its custom plan.
 
 ## Develop
 
@@ -123,7 +124,7 @@ bun run check
 
 `bun run check` runs the formatter, the linter, the type checker, the tests, the build, and a check of the package npm gets. The tests use a stand-in for Jev, so they need no key.
 
-A pull request that changes the package adds a changeset, with `bunx changeset`. To release, run the [Release workflow](https://github.com/josefaidt/player-name-filter/actions/workflows/release.yml), which works out the version from the changesets, and publishes to GitHub and npm.
+A pull request that changes the package adds a changeset, with `bunx changeset`. To release, run the [Release workflow](https://github.com/josefaidt/offensive-name-filter/actions/workflows/release.yml), which works out the version from the changesets, and publishes to GitHub and npm.
 
 ## License
 
