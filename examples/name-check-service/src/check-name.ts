@@ -1,4 +1,4 @@
-import type { NameCheck, NameVerdict } from "player-name-filter"
+import type { NameCheck, NameVerdict } from "offensive-name-filter"
 import { Effect, Schema } from "effect"
 
 /**

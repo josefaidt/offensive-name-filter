@@ -1,14 +1,14 @@
 import type { NameRequest as NameRequestType } from "./check-name"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
-import type { NameVerdict } from "player-name-filter"
+import type { NameVerdict } from "offensive-name-filter"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Config, Effect, Redacted, Schema } from "effect"
-import { createNameCheck } from "player-name-filter"
+import { createNameCheck } from "offensive-name-filter"
 import { makeCheckName, NameRequest, SavedVerdict } from "./check-name"
 import { isAllowed } from "./word-list"
 
 // change this when you change the options below or upgrade the package, so old verdicts aren't used
-const VERDICTS_VERSION = "1" as const
+const VERDICTS_VERSION = "2" as const
 
 const NINETY_DAYS = 90 * 24 * 60 * 60
 
