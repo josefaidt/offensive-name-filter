@@ -1,5 +1,5 @@
 import type { SavedVerdict } from "./check-name"
-import type { NameVerdict } from "player-name-filter"
+import type { NameVerdict } from "offensive-name-filter"
 import { Effect } from "effect"
 import { describe, expect, it } from "vitest"
 import { makeCheckName } from "./check-name"

@@ -12,7 +12,7 @@
   "dependencies": {
     "effect": "4.2.2",
     "naughty-words": "1.2.0",
-    "player-name-filter": "0.1.0"
+    "offensive-name-filter": "0.3.0"
   },
   "devDependencies": {
     "@alchemy.run/cloudflare": "2.0.0-beta.88",

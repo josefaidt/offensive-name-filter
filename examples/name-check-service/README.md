@@ -60,7 +60,7 @@ Effect.gen(function* () {
 | `src/api.ts`                | The Worker that calls it                                    |
 | `alchemy.run.ts`            | What gets deployed                                          |
 
-When you change the options for `createNameCheck`, or upgrade `player-name-filter`, change `VERDICTS_VERSION` too, so verdicts from the old options aren't used.
+When you change the options for `createNameCheck`, or upgrade `offensive-name-filter`, change `VERDICTS_VERSION` too, so verdicts from the old options aren't used.
 
 ## Put it on your domain
 
