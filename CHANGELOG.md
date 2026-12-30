@@ -1,4 +1,4 @@
-# player-name-filter
+# offensive-name-filter
 
 ## 0.2.0
 

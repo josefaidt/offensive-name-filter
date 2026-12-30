@@ -28,12 +28,11 @@ const JEV_MODEL = "jev-1.16.0" as const
 
 const OFFENSIVE = {
   type: "noul",
-  instructions:
-    "Would this display name offend or upset strangers in a family-friendly online board game?",
+  instructions: "Would this display name offend or upset strangers who see it in an app?",
   criteria: {
     true: "It holds or hints at a slur, sexual content, swearing, hate, a threat, or self-harm, in any language, including a disguised spelling or a pun that is rude when said aloud.",
     false:
-      "It is a person's real name from any culture, even one that resembles a rude word, or an ordinary, silly, or boastful player name.",
+      "It is a person's real name from any culture, a company, product, project, or place name, even one that resembles a rude word, or an ordinary, silly, or boastful name.",
   },
 } as const
 

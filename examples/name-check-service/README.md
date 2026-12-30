@@ -1,6 +1,6 @@
 # Name check service
 
-A Cloudflare Worker that checks player names for your other Workers. They call it over [RPC](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/), so your TypeSafe key stays in one place, and a name that was checked before is answered without asking Jev again. It's written with [Effect](https://effect.website), and [Alchemy](https://alchemy.run) deploys it.
+A Cloudflare Worker that checks names for your other Workers. They call it over [RPC](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/rpc/), so your TypeSafe key stays in one place, and a name that was checked before is answered without asking Jev again. It's written with [Effect](https://effect.website), and [Alchemy](https://alchemy.run) deploys it.
 
 Cloudflare stops a flood before it reaches the Worker, with [a rate limit on your domain](#put-it-on-your-domain) for each IP address. Past that, the service checks a name in order of cost, and stops at the first answer:
 
@@ -35,7 +35,7 @@ curl 'http://localhost:8787/check-name?name=Seymour%20Butts'
 
 ## Call it from your Worker
 
-`src/api.ts` stands in for your game's Worker. It binds the service and calls it:
+`src/api.ts` stands in for your app's Worker. It binds the service and calls it:
 
 ```ts
 Effect.gen(function* () {

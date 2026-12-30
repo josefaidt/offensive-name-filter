@@ -7,7 +7,7 @@ import { CHECK_NAME_PATH, domain, hostOn } from "./domain"
 import { NameCheckService } from "./name-check-service"
 
 /**
- * Stands in for your game's own Worker. It answers `/check-name?name=Ada` by calling the name check
+ * Stands in for your app's own Worker. It answers `/check-name?name=Ada` by calling the name check
  * over RPC.
  */
 export default class Api extends Cloudflare.Worker<Api>()(

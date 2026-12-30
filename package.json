@@ -1,11 +1,11 @@
 {
-  "name": "player-name-filter",
+  "name": "offensive-name-filter",
   "version": "0.2.0",
-  "description": "Keeps offensive display names out of a game, by asking Jev how likely a name is to offend.",
+  "description": "Keeps offensive names out of an app, such as display, team, and project names, by asking Jev how likely a name is to offend.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/josefaidt/player-name-filter.git"
+    "url": "git+https://github.com/josefaidt/offensive-name-filter.git"
   },
   "files": [
     "dist"
@@ -14,8 +14,8 @@
   "sideEffects": false,
   "exports": {
     ".": {
-      "types": "./dist/player-name-filter.d.ts",
-      "default": "./dist/player-name-filter.js"
+      "types": "./dist/offensive-name-filter.d.ts",
+      "default": "./dist/offensive-name-filter.js"
     }
   },
   "publishConfig": {
@@ -52,7 +52,7 @@
   "tsdown": {
     "dts": true,
     "entry": [
-      "src/player-name-filter.ts"
+      "src/offensive-name-filter.ts"
     ],
     "format": "esm",
     "platform": "neutral"

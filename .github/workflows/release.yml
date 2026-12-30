@@ -15,7 +15,7 @@ jobs:
   pack:
     name: Version and pack
     # a fork's owner can start this workflow in the fork, where it has nothing to release
-    if: ${{ github.repository == 'josefaidt/player-name-filter' && github.ref == 'refs/heads/main' }}
+    if: ${{ github.repository == 'josefaidt/offensive-name-filter' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -137,4 +137,4 @@ jobs:
         env:
           NPM_CONFIG_PROVENANCE: ${{ github.event.repository.visibility == 'public' }}
           VERSION: ${{ needs.pack.outputs.version }}
-        run: npm publish "${RUNNER_TEMP}/release/player-name-filter-${VERSION}.tgz" --access public
+        run: npm publish "${RUNNER_TEMP}/release/offensive-name-filter-${VERSION}.tgz" --access public

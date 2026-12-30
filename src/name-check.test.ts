@@ -55,7 +55,7 @@ describe("createNameCheck", () => {
     expect(asked).toEqual([])
   })
 
-  it("sends Jev the name and the key, and nothing else about the player", async () => {
+  it("sends Jev the name and the key, and nothing else about the person", async () => {
     const { asked, fetch } = scoring(0.1)
     await createNameCheck({ apiKey: "k", fetch })("Ada")
     expect(asked).toHaveLength(1)
