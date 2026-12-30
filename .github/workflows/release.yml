@@ -14,7 +14,8 @@ jobs:
   # hands its result on as a patch, notes, and a tarball, and the jobs that can write install nothing.
   pack:
     name: Version and pack
-    if: ${{ github.ref == 'refs/heads/main' }}
+    # a fork's owner can start this workflow in the fork, where it has nothing to release
+    if: ${{ github.repository == 'josefaidt/player-name-filter' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

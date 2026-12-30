@@ -11,11 +11,14 @@ permissions:
   contents: read
   pull-requests: read
 jobs:
-  # A skipped job counts as passed, so a draft's job must not be named CI, or a required check would
+  # It runs only for a branch of this repository. A pull request from a fork can edit this file, so
+  # the repository's Actions settings must also require approval for every outside contributor.
+  #
+  # A skipped job counts as passed, so a skipped one must not be named CI, or a required check would
   # pass untested. release.yml reports a check named CI for its release commit.
   ci:
-    name: ${{ github.event.pull_request.draft && 'CI (draft)' || 'CI' }}
-    if: ${{ !github.event.pull_request.draft }}
+    name: ${{ github.event.pull_request.head.repo.full_name != github.repository && 'CI (fork)' || github.event.pull_request.draft && 'CI (draft)' || 'CI' }}
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
