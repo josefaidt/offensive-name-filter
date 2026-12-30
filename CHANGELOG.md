@@ -1,5 +1,11 @@
 # offensive-name-filter
 
+## 0.3.0
+
+### Minor Changes
+
+- [#9](https://github.com/josefaidt/offensive-name-filter/pull/9) [`72542be`](https://github.com/josefaidt/offensive-name-filter/commit/72542be91c930ab2d8d86a88dcb4dc6188c1667b) Thanks [@josefaidt](https://github.com/josefaidt)! - Rename the package from `player-name-filter`, and ask Jev about names in any app, such as company and project names, rather than names in a game. Scores can differ slightly from 0.2.0.
+
 ## 0.2.0
 
 ### Minor Changes

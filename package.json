@@ -1,6 +1,6 @@
 {
   "name": "offensive-name-filter",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Keeps offensive names out of an app, such as display, team, and project names, by asking Jev how likely a name is to offend.",
   "license": "MIT",
   "repository": {
