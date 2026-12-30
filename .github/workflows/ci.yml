@@ -56,3 +56,7 @@ jobs:
       - name: Published package check
         if: ${{ success() }}
         run: bun run check-package
+      - name: Example service check
+        if: ${{ !cancelled() }}
+        working-directory: examples/name-check-service
+        run: bun ci && bun run typecheck && bun run test

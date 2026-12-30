@@ -1,0 +1,26 @@
+{
+  "name": "name-check-service",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "deploy": "alchemy deploy --stage production",
+    "destroy": "alchemy destroy --stage production",
+    "dev": "alchemy dev",
+    "test": "vitest run",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "effect": "4.2.2",
+    "naughty-words": "1.2.0",
+    "player-name-filter": "0.1.0"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "2.0.0-beta.88",
+    "@effect/platform-bun": "4.2.2",
+    "@effect/platform-node": "4.2.2",
+    "@types/bun": "^1.4.2",
+    "alchemy": "2.0.0-beta.88",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}
