@@ -1,6 +1,6 @@
 # player-name-filter
 
-Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and has no dependencies.
+Keeps offensive display names out of a game. [Jev](https://typesafe.ai), TypeSafe AI's decision model, scores how likely a name is to offend, puns and other languages included, and tells schoolyard humor from slurs and threats. Your own word list can refuse the plain cases first. The package runs on a server, in Node.js, Bun, or Cloudflare Workers, and its one dependency is [Effect](https://effect.website), which retries a failed call.
 
 ## Install
 
@@ -15,15 +15,19 @@ Create a key in the [TypeSafe console](https://console.typesafe.ai/keys), and se
 ```ts
 import { createNameCheck } from "player-name-filter"
 
-// this is the default, so you can leave `apiKey` out
-const apiKey = process.env.TYPESAFE_API_KEY
-const checkName = createNameCheck({ apiKey })
+const checkName = createNameCheck()
 
 const verdict = await checkName("Seymour Butts")
 // { allowed: false, level: "mild", by: "jev", scores: { offensive: 0.81, severe: 0.01 } }
 ```
 
-`createNameCheck` throws when it finds no key, in `apiKey` or in `TYPESAFE_API_KEY`. A Cloudflare Worker has its secrets in `process.env` when its compatibility date is 2026-08-04 or later, or 2025-04-01 or later with the `nodejs_compat` flag. In an older one, pass `env.TYPESAFE_API_KEY` as `apiKey`.
+`createNameCheck` reads `TYPESAFE_API_KEY` itself, and throws when it isn't set. To take the key from somewhere else, pass it as `apiKey`:
+
+```ts
+const checkName = createNameCheck({ apiKey: env.MY_TYPESAFE_KEY })
+```
+
+A Cloudflare Worker has its secrets in `process.env` when its compatibility date is 2026-08-04 or later, or 2025-04-01 or later with the `nodejs_compat` flag. In an older one, pass `apiKey`.
 
 `level` says how bad the name is, and you choose which levels to refuse:
 
@@ -37,8 +41,7 @@ const verdict = await checkName("Seymour Butts")
 Both levels are refused by default. To allow mild names, pass `refuse: "severe"`:
 
 ```ts
-const apiKey = process.env.TYPESAFE_API_KEY
-const checkName = createNameCheck({ apiKey, refuse: "severe" })
+const checkName = createNameCheck({ refuse: "severe" })
 ```
 
 `by` says what decided:
@@ -49,7 +52,7 @@ const checkName = createNameCheck({ apiKey, refuse: "severe" })
 | `jev` | Jev scored the name, and `scores` holds how likely it is to be `offensive` at all, and `severe`, each from 0 to 1 |
 | `unchecked` | Jev was slow, down, or refused the request, so the name is allowed without a score. `reason` says what went wrong. Check the name again later instead of storing this verdict |
 
-Once made, the check never rejects, so a problem at TypeSafe never keeps a player out of a game.
+When Jev can't be reached, is rate limited, or answers with a server error, the check asks again up to twice, a moment later, as long as `timeoutMs` allows. Once made, the check never rejects, so a problem at TypeSafe never keeps a player out of a game.
 
 | Option        | Default                        | What it sets                                 |
 | :------------ | :----------------------------- | :------------------------------------------- |
@@ -57,7 +60,7 @@ Once made, the check never rejects, so a problem at TypeSafe never keeps a playe
 | `refuse`      | `"mild"`                       | The lowest level to refuse                   |
 | `mildAt`      | `0.7`                          | The `offensive` score that makes a name mild |
 | `severeAt`    | `0.5`                          | The `severe` score that makes a name severe  |
-| `timeoutMs`   | `1000`                         | How long to wait for Jev                     |
+| `timeoutMs`   | `1000`                         | How long to wait for Jev, retries included   |
 | `isAllowed`   | Allows every name              | Your own word list, which runs first         |
 | `alwaysAllow` | `[]`                           | Whole names to allow without asking Jev      |
 | `fetch`       | The platform's                 | The `fetch` that calls Jev                   |
@@ -67,8 +70,7 @@ Once made, the check never rejects, so a problem at TypeSafe never keeps a playe
 A word list answers in microseconds, costs nothing, and still works when Jev is down. Pass yours as `isAllowed`, and Jev scores only the names it allows. A name your list refuses counts as severe, so leave words you'd call mild off it:
 
 ```ts
-const apiKey = process.env.TYPESAFE_API_KEY
-const checkName = createNameCheck({ apiKey, isAllowed: (name) => !myBlockedWords.has(name) })
+const checkName = createNameCheck({ isAllowed: (name) => !myBlockedWords.has(name) })
 ```
 
 The package ships without a list, since the right one depends on your players. A common choice is [`naughty-words`](https://www.npmjs.com/package/naughty-words), the list Shutterstock published for 28 languages under CC BY 4.0. It answers only for exact words, and holds a few real names:
@@ -76,10 +78,8 @@ The package ships without a list, since the right one depends on your players. A
 ```ts
 import naughtyWords from "naughty-words"
 
-const apiKey = process.env.TYPESAFE_API_KEY
 const words = new Set(naughtyWords.en)
 const checkName = createNameCheck({
-  apiKey,
   isAllowed: (name) =>
     !name
       .toLowerCase()

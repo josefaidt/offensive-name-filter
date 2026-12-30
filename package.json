@@ -33,6 +33,9 @@
     "typecheck": "tsc",
     "version-package": "changeset version && bun install --lockfile-only && oxfmt"
   },
+  "dependencies": {
+    "effect": "^4.1.4"
+  },
   "devDependencies": {
     "@changesets/changelog-github": "^1.0.1",
     "@changesets/cli": "^3.1.0",

@@ -1,10 +1,6 @@
-import type { NameScores } from "./jev"
-import { JEV_ENDPOINT, jevRequest, scoresIn } from "./jev"
-
-/**
- * The part of the platform's `fetch` that the check calls.
- */
-export type Fetch = (url: string, init: RequestInit) => Promise<Response>
+import type { Fetch, NameScores } from "./jev"
+import * as Effect from "effect/Effect"
+import { askJev } from "./jev"
 
 /**
  * How bad a name is:
@@ -38,6 +34,7 @@ export interface NameCheckOptions {
   readonly severeAt?: number
   /**
    * How long to wait for Jev, in milliseconds, before allowing the name unscored. 1000 by default.
+   * It covers every try, since a call that fails for a passing reason is made up to twice more.
    */
   readonly timeoutMs?: number
   /**
@@ -127,6 +124,12 @@ export function createNameCheck(options: NameCheckOptions = {}): NameCheck {
     return offensive >= mildAt ? "mild" : "none"
   }
 
+  function verdictOf(scores: NameScores): NameVerdict {
+    const level = levelOf(scores)
+    const allowed = level === "none" || (level === "mild" && refuse === "severe")
+    return { allowed, level, by: "jev", scores }
+  }
+
   return async (name) => {
     if (isAllowed?.(name) === false) {
       return { allowed: false, level: "severe", by: "list" }
@@ -136,32 +139,10 @@ export function createNameCheck(options: NameCheckOptions = {}): NameCheck {
       return { allowed: true, level: "none", by: "list" }
     }
 
-    try {
-      const response = await send(JEV_ENDPOINT, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${apiKey}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify(jevRequest(name)),
-        signal: AbortSignal.timeout(timeoutMs),
-      })
-
-      if (!response.ok) {
-        return unchecked(`Jev answered ${response.status}`)
-      }
-
-      const scores = scoresIn(await response.json())
-
-      if (scores === null) {
-        return unchecked("Jev's answer held no scores")
-      }
-
-      const level = levelOf(scores)
-      const allowed = level === "none" || (level === "mild" && refuse === "severe")
-      return { allowed, level, by: "jev", scores }
-    } catch (error) {
-      return unchecked(String(error))
-    }
+    return Effect.runPromise(
+      askJev({ name, apiKey, send, timeoutMs }).pipe(
+        Effect.match({ onSuccess: verdictOf, onFailure: ({ reason }) => unchecked(reason) }),
+      ),
+    )
   }
 }
