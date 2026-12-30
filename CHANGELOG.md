@@ -1,5 +1,11 @@
 # player-name-filter
 
+## 0.2.0
+
+### Minor Changes
+
+- [#8](https://github.com/josefaidt/player-name-filter/pull/8) [`008c3fe`](https://github.com/josefaidt/player-name-filter/commit/008c3fe6e63b8a591881ac057a55b67f21d26322) Thanks [@josefaidt](https://github.com/josefaidt)! - Ask Jev again, up to twice, when it can't be reached, is rate limited, or answers with a server error. `timeoutMs` covers every try. The package now depends on Effect 4.
+
 ## 0.1.0
 
 ### Minor Changes
