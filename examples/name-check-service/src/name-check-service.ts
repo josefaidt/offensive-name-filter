@@ -1,5 +1,6 @@
-import type { NameRequest as NameRequestType, ServiceVerdict } from "./check-name"
+import type { NameRequest as NameRequestType } from "./check-name"
 import type { RuntimeContext } from "alchemy/RuntimeContext"
+import type { NameVerdict } from "player-name-filter"
 import * as Cloudflare from "@alchemy.run/cloudflare"
 import { Config, Effect, Redacted, Schema } from "effect"
 import { createNameCheck } from "player-name-filter"
@@ -10,9 +11,6 @@ import { isAllowed } from "./word-list"
 const VERDICTS_VERSION = "1" as const
 
 const NINETY_DAYS = 90 * 24 * 60 * 60
-
-// how many new names a player can ask about in a minute, in each Cloudflare location
-const NEW_NAMES_PER_MINUTE = 10 as const
 
 const Verdicts = Cloudflare.KV.Namespace("NameVerdicts")
 
@@ -31,7 +29,7 @@ async function keyFor(name: string): Promise<string> {
 export class NameCheckService extends Cloudflare.Worker<
   NameCheckService,
   {
-    checkName: (request: NameRequestType) => Effect.Effect<ServiceVerdict, never, RuntimeContext>
+    checkName: (request: NameRequestType) => Effect.Effect<NameVerdict, never, RuntimeContext>
   }
 >()("NameCheckService") {}
 
@@ -44,12 +42,6 @@ export default NameCheckService.make(
   Effect.gen(function* () {
     const apiKey = yield* Config.Redacted("TYPESAFE_API_KEY")
     const verdicts = yield* Cloudflare.KV.ReadWriteNamespace(Verdicts)
-
-    const newNames = yield* Cloudflare.RateLimit("NEW_NAMES", {
-      // any number no other rate limit on your Cloudflare account uses
-      namespaceId: 7301,
-      simple: { limit: NEW_NAMES_PER_MINUTE, period: 60 },
-    })
 
     const checkName = makeCheckName({
       isAllowed,
@@ -76,12 +68,6 @@ export default NameCheckService.make(
           Effect.asVoid,
         ),
 
-      underLimit: (player) =>
-        newNames.limit({ key: player }).pipe(
-          Effect.map(({ success }) => success),
-          Effect.orDie,
-        ),
-
       askJev: createNameCheck({ apiKey: Redacted.value(apiKey) }),
     })
 
@@ -93,7 +79,5 @@ export default NameCheckService.make(
           Effect.flatMap(checkName),
         ),
     }
-  }).pipe(
-    Effect.provide([Cloudflare.KV.ReadWriteNamespaceBinding, Cloudflare.Workers.RateLimitBinding]),
-  ),
+  }).pipe(Effect.provide(Cloudflare.KV.ReadWriteNamespaceBinding)),
 )

@@ -90,7 +90,7 @@ const checkName = createNameCheck({
 
 ## Run it as a service
 
-[`examples/name-check-service`](examples/name-check-service) is a Cloudflare Worker that checks names for your other Workers, over RPC. It saves each answer from Jev in Workers KV, so a repeated name costs next to nothing, and limits how many new names each player can ask about. It's a starting point to copy, and isn't in the npm package.
+[`examples/name-check-service`](examples/name-check-service) is a Cloudflare Worker that checks names for your other Workers, over RPC. It saves each answer from Jev in Workers KV, so a repeated name costs next to nothing, and limits each IP address with a Cloudflare rule on your domain. It's a starting point to copy, and isn't in the npm package.
 
 ## Scores
 

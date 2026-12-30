@@ -3,20 +3,24 @@ import { Effect, Option, Schema } from "effect"
 import { HttpServerRequest } from "effect/http/HttpServerRequest"
 import * as HttpServerResponse from "effect/http/HttpServerResponse"
 import { NameRequest } from "./check-name"
+import { CHECK_NAME_PATH, domain, hostOn } from "./domain"
 import { NameCheckService } from "./name-check-service"
 
 /**
  * Stands in for your game's own Worker. It answers `/check-name?name=Ada` by calling the name check
- * over RPC, and counts each visitor's IP address toward the limit.
+ * over RPC.
  */
 export default class Api extends Cloudflare.Worker<Api>()(
   "Api",
-  {
-    main: import.meta.url,
-    // no public address until you add a `domain`, as the README describes
-    workersDev: false,
-    dev: { port: 8787 },
-  },
+  domain.pipe(
+    Effect.map((name) => ({
+      main: import.meta.url,
+      // a workers.dev address would let a flood around the domain's rate limit
+      workersDev: false,
+      dev: { port: 8787 },
+      ...(name === null ? {} : { domain: hostOn(name) }),
+    })),
+  ),
   Effect.gen(function* () {
     const names = yield* Cloudflare.Workers.bindWorker(NameCheckService)
 
@@ -25,14 +29,12 @@ export default class Api extends Cloudflare.Worker<Api>()(
         const request = yield* HttpServerRequest
         const url = new URL(request.url, "http://api")
 
-        if (url.pathname !== "/check-name") {
+        if (url.pathname !== CHECK_NAME_PATH) {
           return HttpServerResponse.text("Not found", { status: 404 })
         }
 
         const asked = Schema.decodeUnknownOption(NameRequest)({
           name: url.searchParams.get("name"),
-          // Cloudflare sets this header, so a visitor can't make it up
-          player: request.headers["cf-connecting-ip"] ?? "local",
         })
 
         if (Option.isNone(asked)) {
@@ -40,9 +42,7 @@ export default class Api extends Cloudflare.Worker<Api>()(
         }
 
         const verdict = yield* names.checkName(asked.value)
-        return HttpServerResponse.jsonUnsafe(verdict, {
-          status: verdict.by === "limit" ? 429 : 200,
-        })
+        return HttpServerResponse.jsonUnsafe(verdict)
       }),
     }
   }),
